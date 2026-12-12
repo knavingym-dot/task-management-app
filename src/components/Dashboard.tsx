@@ -18,7 +18,7 @@ import {
   type TaskStatus,
   type TaskSummary,
 } from '../shared/types.ts';
-import { tasksApi } from '../lib/api.ts';
+import { ApiError, tasksApi } from '../lib/api.ts';
 import { DeleteConfirmModal } from './DeleteConfirmModal.tsx';
 import { TaskBoard } from './TaskBoard.tsx';
 import { TaskFormModal } from './TaskFormModal.tsx';
@@ -112,15 +112,9 @@ export function Dashboard() {
   }, [fetchTasks]);
 
   useEffect(() => {
-    const source = new EventSource('/api/tasks/stream');
-    const handleSync = () => {
+    return tasksApi.subscribeSync(() => {
       void fetchTasks({ silent: true });
-    };
-    source.addEventListener('tasks_changed', handleSync);
-    return () => {
-      source.removeEventListener('tasks_changed', handleSync);
-      source.close();
-    };
+    });
   }, [fetchTasks]);
 
   async function handleQuickAdd(event: FormEvent) {

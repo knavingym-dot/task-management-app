@@ -73,6 +73,13 @@ const MIGRATIONS: Migration[] = [
       DELETE FROM workspace_meta WHERE key = 'initial_seed_v2';
     `,
   },
+  {
+    id: '004_starter_tasks_refresh',
+    sql: `
+      DELETE FROM tasks;
+      DELETE FROM workspace_meta WHERE key IN ('initial_seed_v2', 'initial_seed_v3');
+    `,
+  },
 ];
 
 export function runMigrations(db: DatabaseSync): string[] {

@@ -28,6 +28,15 @@ const STARTER_TASKS: StarterTaskTemplate[] = [
     dueOffsetDays: 1,
   },
   {
+    title: 'Build Min-Heap & Priority Queue for Top-K Queries',
+    description:
+      'Implement array-backed heapifyUp and heapifyDown in O(log n) and benchmark against sorted streaming inputs.',
+    category: 'Data Structures',
+    status: 'done',
+    priority: 'medium',
+    dueOffsetDays: -1,
+  },
+  {
     title: 'Benchmark HashMap Open Addressing vs Separate Chaining',
     description:
       'Measure cache locality, probe sequence length, and resize latency at 0.5, 0.75, and 0.9 load factors.',
@@ -46,6 +55,15 @@ const STARTER_TASKS: StarterTaskTemplate[] = [
     dueOffsetDays: 2,
   },
   {
+    title: 'Master Java Streams, Collectors & Optional Pipelines',
+    description:
+      'Refactor nested imperative loops into readable groupingBy, partitioningBy, and flatMap pipelines.',
+    category: 'Java Programming',
+    status: 'done',
+    priority: 'low',
+    dueOffsetDays: -2,
+  },
+  {
     title: 'Write JUnit 5 Parameterized Tests for Order Validator',
     description:
       'Cover edge cases for multi-currency rounding, expired promo codes, and idempotency key conflicts using @MethodSource.',
@@ -53,6 +71,24 @@ const STARTER_TASKS: StarterTaskTemplate[] = [
     status: 'todo',
     priority: 'medium',
     dueOffsetDays: 5,
+  },
+  {
+    title: 'Solve Dynamic Programming: 0/1 Knapsack & LCS Patterns',
+    description:
+      'Compare top-down memoization with bottom-up 1D rolling arrays and document state transition invariants.',
+    category: 'Algorithms',
+    status: 'todo',
+    priority: 'high',
+    dueOffsetDays: 3,
+  },
+  {
+    title: 'Implement Dijkstra & Bellman-Ford Shortest Path Lab',
+    description:
+      'Handle weighted directed graphs, priority queue relaxation, and negative-weight cycle detection.',
+    category: 'Algorithms',
+    status: 'todo',
+    priority: 'medium',
+    dueOffsetDays: 6,
   },
   {
     title: 'Design Idempotent Webhook Processor with Transactional Outbox',
@@ -70,25 +106,7 @@ const STARTER_TASKS: StarterTaskTemplate[] = [
     category: 'System Architecture',
     status: 'done',
     priority: 'low',
-    dueOffsetDays: -2,
-  },
-  {
-    title: 'Configure Multi-Stage Docker Build for Spring Boot API',
-    description:
-      'Trim final container image using distroless JRE base, layer-cached Maven dependencies, and non-root runtime user.',
-    category: 'Cloud & DevOps',
-    status: 'todo',
-    priority: 'medium',
-    dueOffsetDays: 6,
-  },
-  {
-    title: 'Audit Production Environment Secrets & Key Rotation Policy',
-    description:
-      'Verify zero secrets in build artifacts and establish 90-day automated rotation schedule for service credentials.',
-    category: 'Cloud & DevOps',
-    status: 'done',
-    priority: 'high',
-    dueOffsetDays: -1,
+    dueOffsetDays: -3,
   },
   {
     title: 'Optimize Composite B-Tree Indexes for Reporting Queries',
@@ -97,15 +115,15 @@ const STARTER_TASKS: StarterTaskTemplate[] = [
     category: 'Database Engineering',
     status: 'todo',
     priority: 'medium',
-    dueOffsetDays: 3,
+    dueOffsetDays: 4,
   },
   {
-    title: 'Prepare Technical Architecture Walkthrough for Team Review',
+    title: 'Configure Multi-Stage Docker Build for Spring Boot API',
     description:
-      'Summarize quarterly latency improvements, reliability trade-offs, and upcoming milestone priorities in a 10-minute deck.',
-    category: 'Product & Career',
+      'Trim final container image using distroless JRE base, layer-cached Maven dependencies, and non-root runtime user.',
+    category: 'Cloud & DevOps',
     status: 'todo',
-    priority: 'low',
+    priority: 'medium',
     dueOffsetDays: 7,
   },
 ];
@@ -148,7 +166,7 @@ export function insertStarterTasks(db: DatabaseSync): number {
 
 export function ensureInitialStarterTasks(db: DatabaseSync): number {
   const flag = db
-    .prepare("SELECT value FROM workspace_meta WHERE key = 'initial_seed_v3'")
+    .prepare("SELECT value FROM workspace_meta WHERE key = 'initial_seed_v4'")
     .get() as { value: string } | undefined;
 
   if (flag?.value === '1') {
@@ -165,7 +183,7 @@ export function ensureInitialStarterTasks(db: DatabaseSync): number {
   }
 
   db.prepare(
-    "INSERT OR REPLACE INTO workspace_meta (key, value) VALUES ('initial_seed_v3', '1')"
+    "INSERT OR REPLACE INTO workspace_meta (key, value) VALUES ('initial_seed_v4', '1')"
   ).run();
 
   return inserted;

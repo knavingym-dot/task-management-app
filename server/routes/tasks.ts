@@ -111,7 +111,7 @@ tasksRouter.post('/seed-starter', (_req, res) => {
 
   const inserted = insertStarterTasks(db);
   db.prepare(
-    "INSERT OR REPLACE INTO workspace_meta (key, value) VALUES ('initial_seed_v3', '1')"
+    "INSERT OR REPLACE INTO workspace_meta (key, value) VALUES ('initial_seed_v4', '1')"
   ).run();
 
   taskRealtimeHub.publish({

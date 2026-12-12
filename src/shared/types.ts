@@ -7,10 +7,10 @@ export type TaskSortField = 'updated_desc' | 'due_asc' | 'due_desc' | 'priority_
 export const DEFAULT_CATEGORIES = [
   'Data Structures',
   'Java Programming',
+  'Algorithms',
   'System Architecture',
-  'Cloud & DevOps',
   'Database Engineering',
-  'Product & Career',
+  'Cloud & DevOps',
 ] as const;
 
 export interface TaskDTO {
