@@ -1,0 +1,6 @@
+{
+  "name": "Clearlist",
+  "description": "Minimalist full-stack task management workspace with secure accounts, filtering, sorting, and live sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
