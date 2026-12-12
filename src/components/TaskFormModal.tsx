@@ -1,16 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { X } from 'lucide-react';
-import type { TaskDTO, TaskPriority, TaskStatus } from '../shared/types.ts';
+import {
+  DEFAULT_CATEGORIES,
+  type TaskDTO,
+  type TaskPriority,
+  type TaskStatus,
+} from '../shared/types.ts';
 import { createTaskSchema, updateTaskSchema } from '../shared/validation.ts';
 import { formatTimestamp } from '../lib/format.ts';
 
 interface TaskFormModalProps {
   open: boolean;
   editingTask: TaskDTO | null;
+  defaultCategory?: string;
   onClose: () => void;
   onSave: (payload: {
     title: string;
     description: string;
+    category: string;
     status: TaskStatus;
     priority: TaskPriority;
     dueDate: string | null;
@@ -20,11 +27,13 @@ interface TaskFormModalProps {
 export function TaskFormModal({
   open,
   editingTask,
+  defaultCategory = 'Data Structures',
   onClose,
   onSave,
 }: TaskFormModalProps) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [category, setCategory] = useState('Data Structures');
   const [status, setStatus] = useState<TaskStatus>('todo');
   const [priority, setPriority] = useState<TaskPriority>('medium');
   const [dueDate, setDueDate] = useState('');
@@ -39,17 +48,19 @@ export function TaskFormModal({
     if (editingTask) {
       setTitle(editingTask.title);
       setDescription(editingTask.description);
+      setCategory(editingTask.category || 'General');
       setStatus(editingTask.status);
       setPriority(editingTask.priority);
       setDueDate(editingTask.dueDate ?? '');
     } else {
       setTitle('');
       setDescription('');
+      setCategory(defaultCategory !== 'all' ? defaultCategory : 'Data Structures');
       setStatus('todo');
       setPriority('medium');
       setDueDate('');
     }
-  }, [open, editingTask]);
+  }, [open, editingTask, defaultCategory]);
 
   useEffect(() => {
     if (!open) return;
@@ -72,6 +83,7 @@ export function TaskFormModal({
     const rawInput = {
       title,
       description,
+      category,
       status,
       priority,
       dueDate: dueDate || null,
@@ -97,6 +109,7 @@ export function TaskFormModal({
       await onSave({
         title: parsed.data.title ?? title.trim(),
         description: parsed.data.description ?? description.trim(),
+        category: parsed.data.category ?? category.trim(),
         status: parsed.data.status ?? status,
         priority: parsed.data.priority ?? priority,
         dueDate: parsed.data.dueDate ?? null,
@@ -159,13 +172,41 @@ export function TaskFormModal({
               autoFocus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g., Prepare quarterly release notes"
+              placeholder="e.g., Implement Red-Black Tree balancing"
               maxLength={140}
               aria-invalid={Boolean(fieldErrors.title)}
               className="w-full px-3.5 py-2.5 text-sm text-zinc-950 bg-white border border-zinc-300 rounded-lg placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
             />
             {fieldErrors.title && (
               <p className="mt-1.5 text-xs text-red-600">{fieldErrors.title}</p>
+            )}
+          </div>
+
+          <div>
+            <label
+              htmlFor="task-category"
+              className="block text-sm font-medium text-zinc-900 mb-1.5"
+            >
+              Topic
+            </label>
+            <input
+              id="task-category"
+              type="text"
+              list="clearlist-topic-options"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              placeholder="e.g., Data Structures, Java Programming"
+              maxLength={48}
+              aria-invalid={Boolean(fieldErrors.category)}
+              className="w-full px-3.5 py-2.5 text-sm text-zinc-950 bg-white border border-zinc-300 rounded-lg placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
+            />
+            <datalist id="clearlist-topic-options">
+              {DEFAULT_CATEGORIES.map((item) => (
+                <option key={item} value={item} />
+              ))}
+            </datalist>
+            {fieldErrors.category && (
+              <p className="mt-1.5 text-xs text-red-600">{fieldErrors.category}</p>
             )}
           </div>
 
@@ -181,7 +222,7 @@ export function TaskFormModal({
               rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Add helpful context, links, or next steps..."
+              placeholder="Add key concepts, code goals, or next steps..."
               maxLength={2000}
               aria-invalid={Boolean(fieldErrors.description)}
               className="w-full px-3.5 py-2.5 text-sm text-zinc-950 bg-white border border-zinc-300 rounded-lg placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20 resize-y"

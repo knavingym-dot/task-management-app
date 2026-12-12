@@ -1,34 +1,32 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertCircle,
   Check,
-  LogOut,
+  LayoutGrid,
+  List,
   Menu,
   Plus,
   Search,
   Sparkles,
   X,
 } from 'lucide-react';
-import type {
-  TaskDTO,
-  TaskPriority,
-  TaskSortField,
-  TaskStatus,
-  TaskSummary,
-  UserDTO,
+import {
+  DEFAULT_CATEGORIES,
+  type TaskDTO,
+  type TaskPriority,
+  type TaskSortField,
+  type TaskStatus,
+  type TaskSummary,
 } from '../shared/types.ts';
-import { ApiError, authApi, tasksApi } from '../lib/api.ts';
+import { tasksApi } from '../lib/api.ts';
 import { DeleteConfirmModal } from './DeleteConfirmModal.tsx';
+import { TaskBoard } from './TaskBoard.tsx';
 import { TaskFormModal } from './TaskFormModal.tsx';
 import { TaskRow } from './TaskRow.tsx';
 
-interface DashboardProps {
-  user: UserDTO;
-  onSignedOut: () => void;
-}
-
 type StatusFilter = 'all' | TaskStatus;
 type PriorityFilter = 'all' | TaskPriority;
+type ViewMode = 'list' | 'board';
 
 const EMPTY_SUMMARY: TaskSummary = {
   total: 0,
@@ -36,15 +34,23 @@ const EMPTY_SUMMARY: TaskSummary = {
   inProgress: 0,
   done: 0,
   overdue: 0,
+  categories: [],
 };
 
-export function Dashboard({ user, onSignedOut }: DashboardProps) {
+export function Dashboard() {
   const [tasks, setTasks] = useState<TaskDTO[]>([]);
   const [summary, setSummary] = useState<TaskSummary>(EMPTY_SUMMARY);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [priorityFilter, setPriorityFilter] = useState<PriorityFilter>('all');
+  const [categoryFilter, setCategoryFilter] = useState<string>('all');
   const [sortBy, setSortBy] = useState<TaskSortField>('updated_desc');
   const [searchQuery, setSearchQuery] = useState('');
+  const [viewMode, setViewMode] = useState<ViewMode>('list');
+
+  const [quickTitle, setQuickTitle] = useState('');
+  const [quickCategory, setQuickCategory] = useState('Data Structures');
+  const [quickPriority, setQuickPriority] = useState<TaskPriority>('medium');
+  const [quickAdding, setQuickAdding] = useState(false);
 
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -78,16 +84,13 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
         const data = await tasksApi.list({
           status: statusFilter,
           priority: priorityFilter,
+          category: categoryFilter,
           sort: sortBy,
           q: searchQuery,
         });
         setTasks(data.tasks);
         setSummary(data.summary);
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
-          onSignedOut();
-          return;
-        }
         setErrorMessage(
           err instanceof Error ? err.message : 'Unable to load your tasks.'
         );
@@ -95,7 +98,7 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
         setLoading(false);
       }
     },
-    [statusFilter, priorityFilter, sortBy, searchQuery, onSignedOut]
+    [statusFilter, priorityFilter, categoryFilter, sortBy, searchQuery]
   );
 
   useEffect(() => {
@@ -114,17 +117,38 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
     };
   }, [fetchTasks]);
 
-  async function handleSignOut() {
+  async function handleQuickAdd(event: FormEvent) {
+    event.preventDefault();
+    const trimmed = quickTitle.trim();
+    if (!trimmed || quickAdding) return;
+
+    setQuickAdding(true);
+    setErrorMessage(null);
     try {
-      await authApi.signOut();
+      await tasksApi.create({
+        title: trimmed,
+        description: '',
+        category: quickCategory,
+        priority: quickPriority,
+        status: statusFilter === 'done' ? 'todo' : statusFilter === 'in_progress' ? 'in_progress' : 'todo',
+        dueDate: null,
+      });
+      setQuickTitle('');
+      showToast('Task added');
+      await fetchTasks({ silent: true });
+    } catch (err) {
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Unable to add task.'
+      );
     } finally {
-      onSignedOut();
+      setQuickAdding(false);
     }
   }
 
   async function handleSaveTask(payload: {
     title: string;
     description: string;
+    category: string;
     status: TaskStatus;
     priority: TaskPriority;
     dueDate: string | null;
@@ -139,8 +163,7 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
     await fetchTasks({ silent: true });
   }
 
-  async function handleToggleComplete(task: TaskDTO) {
-    const nextStatus: TaskStatus = task.status === 'done' ? 'todo' : 'done';
+  async function handleStatusChange(task: TaskDTO, nextStatus: TaskStatus) {
     setTasks((prev) =>
       prev.map((item) =>
         item.id === task.id ? { ...item, status: nextStatus } : item
@@ -149,7 +172,13 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
 
     try {
       await tasksApi.update(task.id, { status: nextStatus });
-      showToast(nextStatus === 'done' ? 'Task marked complete' : 'Task reopened');
+      showToast(
+        nextStatus === 'done'
+          ? 'Task marked complete'
+          : nextStatus === 'in_progress'
+            ? 'Moved to In Progress'
+            : 'Moved to To Do'
+      );
       await fetchTasks({ silent: true });
     } catch (err) {
       await fetchTasks({ silent: true });
@@ -157,6 +186,11 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
         err instanceof Error ? err.message : 'Unable to update task status.'
       );
     }
+  }
+
+  async function handleToggleComplete(task: TaskDTO) {
+    const nextStatus: TaskStatus = task.status === 'done' ? 'todo' : 'done';
+    await handleStatusChange(task, nextStatus);
   }
 
   async function handleDeleteTask(task: TaskDTO) {
@@ -178,7 +212,7 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
     setErrorMessage(null);
     try {
       await tasksApi.seedStarter();
-      showToast('Added 5 starter tasks');
+      showToast('Loaded Data Structures & Java sample tasks');
       await fetchTasks({ silent: true });
     } catch (err) {
       setErrorMessage(
@@ -190,15 +224,30 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
   }
 
   const hasActiveFilters =
-    statusFilter !== 'all' || priorityFilter !== 'all' || searchQuery.trim().length > 0;
+    statusFilter !== 'all' ||
+    priorityFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    searchQuery.trim().length > 0;
 
   function clearFilters() {
     setStatusFilter('all');
     setPriorityFilter('all');
+    setCategoryFilter('all');
     setSearchQuery('');
   }
 
+  const availableCategories = useMemo(() => {
+    const names = new Set<string>(DEFAULT_CATEGORIES);
+    for (const c of summary.categories) {
+      names.add(c.name);
+    }
+    return Array.from(names);
+  }, [summary.categories]);
+
   const viewTitle = useMemo(() => {
+    if (categoryFilter !== 'all') {
+      return categoryFilter;
+    }
     switch (statusFilter) {
       case 'todo':
         return 'To Do';
@@ -209,7 +258,7 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
       default:
         return 'All Tasks';
     }
-  }, [statusFilter]);
+  }, [statusFilter, categoryFilter]);
 
   const statusNavItems: Array<{
     id: StatusFilter;
@@ -224,8 +273,8 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
 
   const sidebarContent = (
     <div className="flex flex-col h-full justify-between p-5 bg-zinc-50/70">
-      <div>
-        <div className="flex items-center justify-between mb-8">
+      <div className="space-y-7">
+        <div className="flex items-center justify-between">
           <span className="text-lg font-semibold tracking-tight text-zinc-950 whitespace-nowrap">
             Clearlist
           </span>
@@ -241,13 +290,14 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
 
         <nav aria-label="Task views" className="space-y-1">
           {statusNavItems.map((item) => {
-            const active = statusFilter === item.id;
+            const active = statusFilter === item.id && categoryFilter === 'all';
             return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => {
                   setStatusFilter(item.id);
+                  setCategoryFilter('all');
                   setMobileNavOpen(false);
                 }}
                 className={`w-full flex items-center justify-between px-3 py-2.5 text-sm rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
@@ -265,7 +315,56 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
           })}
         </nav>
 
-        <div className="mt-8 pt-6 border-t border-zinc-200">
+        <div className="pt-5 border-t border-zinc-200">
+          <p className="px-3 mb-2 text-xs font-medium text-zinc-500">
+            Topics
+          </p>
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => {
+                setCategoryFilter('all');
+                setMobileNavOpen(false);
+              }}
+              className={`w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                categoryFilter === 'all'
+                  ? 'bg-zinc-200/60 text-zinc-950 font-medium'
+                  : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/80'
+              }`}
+            >
+              <span>All topics</span>
+              <span className="font-mono tabular-nums text-xs text-zinc-500">
+                {summary.total}
+              </span>
+            </button>
+            {summary.categories.map((cat) => {
+              const active = categoryFilter === cat.name;
+              return (
+                <button
+                  key={cat.name}
+                  type="button"
+                  onClick={() => {
+                    setCategoryFilter(cat.name);
+                    setQuickCategory(cat.name);
+                    setMobileNavOpen(false);
+                  }}
+                  className={`w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    active
+                      ? 'bg-white text-zinc-950 font-medium border border-zinc-200'
+                      : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/80 border border-transparent'
+                  }`}
+                >
+                  <span className="truncate">{cat.name}</span>
+                  <span className="font-mono tabular-nums text-xs text-zinc-500 ml-2">
+                    {cat.count}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="pt-5 border-t border-zinc-200">
           <p className="px-3 mb-2 text-xs font-medium text-zinc-500">
             Priority filter
           </p>
@@ -298,25 +397,14 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
         </div>
       </div>
 
-      <div className="pt-6 border-t border-zinc-200">
-        <div className="mb-3 px-1">
-          <p className="text-sm font-medium text-zinc-950 truncate">{user.name}</p>
-          <p className="text-xs text-zinc-500 truncate">{user.email}</p>
-        </div>
-        <button
-          type="button"
-          onClick={handleSignOut}
-          className="w-full inline-flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-zinc-700 hover:text-zinc-950 bg-white border border-zinc-200 hover:bg-zinc-100/60 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-        >
-          <LogOut className="w-4 h-4" />
-          <span>Sign out</span>
-        </button>
+      <div className="pt-5 border-t border-zinc-200 px-1 text-xs text-zinc-500">
+        <span>Minimalist Task Workspace</span>
       </div>
     </div>
   );
 
   return (
-    <div className="min-h-screen bg-white text-zinc-950 lg:grid lg:grid-cols-[248px_1fr]">
+    <div className="min-h-screen bg-white text-zinc-950 lg:grid lg:grid-cols-[252px_1fr]">
       <aside className="hidden lg:block border-r border-zinc-200 min-h-screen">
         {sidebarContent}
       </aside>
@@ -328,7 +416,7 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
             if (e.target === e.currentTarget) setMobileNavOpen(false);
           }}
         >
-          <aside className="w-72 max-w-[85vw] h-full bg-white border-r border-zinc-200">
+          <aside className="w-72 max-w-[85vw] h-full bg-white border-r border-zinc-200 overflow-y-auto">
             {sidebarContent}
           </aside>
         </div>
@@ -346,9 +434,11 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
               >
                 <Menu className="w-5 h-5" />
               </button>
-              <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-zinc-950 truncate">
-                {viewTitle}
-              </h1>
+              <div className="min-w-0">
+                <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-zinc-950 truncate">
+                  {viewTitle}
+                </h1>
+              </div>
             </div>
 
             <button
@@ -404,9 +494,55 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
               </div>
             </section>
 
+            <form
+              onSubmit={handleQuickAdd}
+              className="border border-zinc-200 rounded-lg bg-white p-2 flex flex-col sm:flex-row sm:items-center gap-2"
+            >
+              <input
+                type="text"
+                value={quickTitle}
+                onChange={(e) => setQuickTitle(e.target.value)}
+                placeholder="Quick add a task (e.g., Implement Dijkstra's shortest path)..."
+                aria-label="Quick add task title"
+                maxLength={140}
+                className="flex-1 min-w-0 px-3 py-2 text-sm text-zinc-950 bg-transparent placeholder:text-zinc-400 focus:outline-none"
+              />
+              <div className="flex flex-wrap items-center gap-2 sm:shrink-0 px-1 sm:px-0">
+                <select
+                  aria-label="Quick add topic"
+                  value={quickCategory}
+                  onChange={(e) => setQuickCategory(e.target.value)}
+                  className="px-2.5 py-2 text-xs text-zinc-700 bg-zinc-50 border border-zinc-200 rounded-md focus:outline-none focus:border-zinc-950"
+                >
+                  {availableCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Quick add priority"
+                  value={quickPriority}
+                  onChange={(e) => setQuickPriority(e.target.value as TaskPriority)}
+                  className="px-2.5 py-2 text-xs text-zinc-700 bg-zinc-50 border border-zinc-200 rounded-md focus:outline-none focus:border-zinc-950"
+                >
+                  <option value="high">High</option>
+                  <option value="medium">Medium</option>
+                  <option value="low">Low</option>
+                </select>
+                <button
+                  type="submit"
+                  disabled={quickAdding || !quickTitle.trim()}
+                  className="px-3.5 py-2 text-xs font-medium text-white bg-zinc-950 hover:bg-zinc-800 disabled:opacity-40 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  {quickAdding ? 'Adding...' : 'Add'}
+                </button>
+              </div>
+            </form>
+
             <section
-              aria-label="Filter and sort controls"
-              className="flex flex-col md:flex-row md:items-center gap-3"
+              aria-label="Filter, sort, and layout controls"
+              className="flex flex-col lg:flex-row lg:items-center gap-3"
             >
               <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -414,13 +550,27 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search tasks by title or notes..."
+                  placeholder="Search tasks, topics, or notes..."
                   aria-label="Search tasks"
                   className="w-full pl-10 pr-4 py-2.5 text-sm text-zinc-950 bg-white border border-zinc-200 rounded-lg placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
                 />
               </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
+                <select
+                  aria-label="Filter by topic"
+                  value={categoryFilter}
+                  onChange={(e) => setCategoryFilter(e.target.value)}
+                  className="px-3 py-2.5 text-sm text-zinc-900 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
+                >
+                  <option value="all">All topics</option>
+                  {availableCategories.map((cat) => (
+                    <option key={cat} value={cat}>
+                      {cat}
+                    </option>
+                  ))}
+                </select>
+
                 <select
                   aria-label="Filter by status"
                   value={statusFilter}
@@ -434,27 +584,51 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
                 </select>
 
                 <select
-                  aria-label="Filter by priority"
-                  value={priorityFilter}
-                  onChange={(e) => setPriorityFilter(e.target.value as PriorityFilter)}
-                  className="px-3 py-2.5 text-sm text-zinc-900 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
-                >
-                  <option value="all">All priorities</option>
-                  <option value="high">High priority</option>
-                  <option value="medium">Medium priority</option>
-                  <option value="low">Low priority</option>
-                </select>
-
-                <select
                   aria-label="Sort tasks"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as TaskSortField)}
                   className="px-3 py-2.5 text-sm text-zinc-900 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
                 >
                   <option value="updated_desc">Recently updated</option>
+                  <option value="priority_desc">Priority (high first)</option>
                   <option value="due_asc">Due date (earliest)</option>
                   <option value="due_desc">Due date (latest)</option>
                 </select>
+
+                <div
+                  role="group"
+                  aria-label="View layout"
+                  className="inline-flex items-center p-1 bg-zinc-100 rounded-lg"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('list')}
+                    aria-label="List view"
+                    aria-pressed={viewMode === 'list'}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                      viewMode === 'list'
+                        ? 'bg-white text-zinc-950 shadow-xs'
+                        : 'text-zinc-600 hover:text-zinc-950'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                    <span>List</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setViewMode('board')}
+                    aria-label="Board view"
+                    aria-pressed={viewMode === 'board'}
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                      viewMode === 'board'
+                        ? 'bg-white text-zinc-950 shadow-xs'
+                        : 'text-zinc-600 hover:text-zinc-950'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <span>Board</span>
+                  </button>
+                </div>
 
                 {hasActiveFilters && (
                   <button
@@ -487,7 +661,7 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
               </div>
             )}
 
-            <section aria-label="Task list">
+            <section aria-label="Tasks">
               {loading ? (
                 <div className="border border-zinc-200 rounded-lg divide-y divide-zinc-200 bg-white">
                   {[0, 1, 2, 3].map((idx) => (
@@ -504,13 +678,13 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
                 <div className="border border-zinc-200 rounded-lg bg-white px-6 py-14 text-center">
                   <h2 className="text-base font-semibold text-zinc-950">
                     {summary.total === 0
-                      ? 'No tasks in your workspace yet'
+                      ? 'Your task workspace is empty'
                       : 'No tasks match your filters'}
                   </h2>
                   <p className="mt-1.5 text-sm text-zinc-600 max-w-md mx-auto">
                     {summary.total === 0
-                      ? 'Create your first task to start tracking priorities and due dates, or load five sample tasks to explore the workspace.'
-                      : 'Try adjusting your search term, status filter, or priority filter to see your other tasks.'}
+                      ? 'Create a new task above or reload the curated Data Structures, Java Programming, and engineering starter tasks.'
+                      : 'Try adjusting your search query, topic, status, or priority filter.'}
                   </p>
                   <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
                     {summary.total === 0 ? (
@@ -524,7 +698,7 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
                           className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-zinc-950 hover:bg-zinc-800 rounded-lg transition-colors whitespace-nowrap"
                         >
                           <Plus className="w-4 h-4" />
-                          <span>Create first task</span>
+                          <span>Create task</span>
                         </button>
                         <button
                           type="button"
@@ -534,7 +708,7 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
                         >
                           <Sparkles className="w-4 h-4" />
                           <span>
-                            {seedingStarter ? 'Loading samples...' : 'Load sample tasks'}
+                            {seedingStarter ? 'Loading tasks...' : 'Load starter tasks'}
                           </span>
                         </button>
                       </>
@@ -549,6 +723,16 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
                     )}
                   </div>
                 </div>
+              ) : viewMode === 'board' ? (
+                <TaskBoard
+                  tasks={tasks}
+                  onStatusChange={handleStatusChange}
+                  onEdit={(selected) => {
+                    setEditingTask(selected);
+                    setFormOpen(true);
+                  }}
+                  onRequestDelete={(selected) => setDeletingTask(selected)}
+                />
               ) : (
                 <ul className="border border-zinc-200 rounded-lg divide-y divide-zinc-200 bg-white">
                   {tasks.map((task) => (
@@ -556,6 +740,7 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
                       key={task.id}
                       task={task}
                       onToggleComplete={handleToggleComplete}
+                      onStatusChange={handleStatusChange}
                       onEdit={(selected) => {
                         setEditingTask(selected);
                         setFormOpen(true);
@@ -573,6 +758,7 @@ export function Dashboard({ user, onSignedOut }: DashboardProps) {
       <TaskFormModal
         open={formOpen}
         editingTask={editingTask}
+        defaultCategory={categoryFilter}
         onClose={() => {
           setFormOpen(false);
           setEditingTask(null);

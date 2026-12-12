@@ -8,32 +8,19 @@ export interface TaskSyncEvent {
 }
 
 class TaskRealtimeHub {
-  private readonly clients = new Map<string, Set<Response>>();
+  private readonly clients = new Set<Response>();
 
-  subscribe(userId: string, res: Response): () => void {
-    let userSet = this.clients.get(userId);
-    if (!userSet) {
-      userSet = new Set<Response>();
-      this.clients.set(userId, userSet);
-    }
-    userSet.add(res);
-
+  subscribe(res: Response): () => void {
+    this.clients.add(res);
     return () => {
-      const current = this.clients.get(userId);
-      if (!current) return;
-      current.delete(res);
-      if (current.size === 0) {
-        this.clients.delete(userId);
-      }
+      this.clients.delete(res);
     };
   }
 
-  publishToUser(userId: string, event: TaskSyncEvent): void {
-    const userSet = this.clients.get(userId);
-    if (!userSet || userSet.size === 0) return;
-
+  publish(event: TaskSyncEvent): void {
+    if (this.clients.size === 0) return;
     const payload = `event: tasks_changed\ndata: ${JSON.stringify(event)}\n\n`;
-    for (const res of userSet) {
+    for (const res of this.clients) {
       try {
         res.write(payload);
       } catch {

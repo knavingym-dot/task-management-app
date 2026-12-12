@@ -1,12 +1,6 @@
-import type {
-  TaskDTO,
-  TaskListResponse,
-  UserDTO,
-} from '../shared/types.ts';
+import type { TaskDTO, TaskListResponse } from '../shared/types.ts';
 import type {
   CreateTaskInput,
-  SignInInput,
-  SignUpInput,
   TaskQueryInput,
   UpdateTaskInput,
 } from '../shared/validation.ts';
@@ -29,7 +23,6 @@ export class ApiError extends Error {
 
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   const headers = new Headers(init.headers);
-  headers.set('X-Requested-With', 'clearlist');
   if (init.body && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
@@ -37,7 +30,6 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   const response = await fetch(url, {
     ...init,
     headers,
-    credentials: 'same-origin',
   });
 
   const text = await response.text();
@@ -65,29 +57,12 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   return data as T;
 }
 
-export const authApi = {
-  me: () => request<{ user: UserDTO }>('/api/auth/me'),
-  signUp: (input: SignUpInput) =>
-    request<{ user: UserDTO }>('/api/auth/signup', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  signIn: (input: SignInInput) =>
-    request<{ user: UserDTO }>('/api/auth/signin', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    }),
-  signOut: () =>
-    request<{ ok: boolean }>('/api/auth/signout', {
-      method: 'POST',
-    }),
-};
-
 export const tasksApi = {
   list: (query: Partial<TaskQueryInput> = {}) => {
     const params = new URLSearchParams();
     if (query.status && query.status !== 'all') params.set('status', query.status);
     if (query.priority && query.priority !== 'all') params.set('priority', query.priority);
+    if (query.category && query.category !== 'all') params.set('category', query.category);
     if (query.sort) params.set('sort', query.sort);
     if (query.q && query.q.trim()) params.set('q', query.q.trim());
     const qs = params.toString();

@@ -28,15 +28,42 @@ const MIGRATIONS: Migration[] = [
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
       );
+    `,
+  },
+  {
+    id: '002_workspace_tasks',
+    sql: `
+      DROP TABLE IF EXISTS tasks;
+      DROP TABLE IF EXISTS users;
 
-      CREATE INDEX IF NOT EXISTS idx_tasks_user_updated
-        ON tasks(user_id, updated_at DESC);
+      CREATE TABLE IF NOT EXISTS workspace_meta (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
 
-      CREATE INDEX IF NOT EXISTS idx_tasks_user_status
-        ON tasks(user_id, status);
+      CREATE TABLE IF NOT EXISTS tasks (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'General',
+        status TEXT NOT NULL CHECK(status IN ('todo', 'in_progress', 'done')),
+        priority TEXT NOT NULL CHECK(priority IN ('low', 'medium', 'high')),
+        due_date TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
 
-      CREATE INDEX IF NOT EXISTS idx_tasks_user_due
-        ON tasks(user_id, due_date);
+      CREATE INDEX IF NOT EXISTS idx_tasks_updated
+        ON tasks(updated_at DESC);
+
+      CREATE INDEX IF NOT EXISTS idx_tasks_status
+        ON tasks(status);
+
+      CREATE INDEX IF NOT EXISTS idx_tasks_category
+        ON tasks(category);
+
+      CREATE INDEX IF NOT EXISTS idx_tasks_due
+        ON tasks(due_date);
     `,
   },
 ];

@@ -1,5 +1,5 @@
 import { CheckCircle2, Circle, Clock, Pencil, Trash2 } from 'lucide-react';
-import type { TaskDTO } from '../shared/types.ts';
+import type { TaskDTO, TaskStatus } from '../shared/types.ts';
 import {
   formatDueDate,
   formatPriorityLabel,
@@ -11,6 +11,7 @@ import {
 interface TaskRowProps {
   task: TaskDTO;
   onToggleComplete: (task: TaskDTO) => void;
+  onStatusChange: (task: TaskDTO, status: TaskStatus) => void;
   onEdit: (task: TaskDTO) => void;
   onRequestDelete: (task: TaskDTO) => void;
 }
@@ -18,6 +19,7 @@ interface TaskRowProps {
 export function TaskRow({
   task,
   onToggleComplete,
+  onStatusChange,
   onEdit,
   onRequestDelete,
 }: TaskRowProps) {
@@ -29,7 +31,11 @@ export function TaskRow({
       <button
         type="button"
         onClick={() => onToggleComplete(task)}
-        aria-label={isDone ? `Mark "${task.title}" as incomplete` : `Mark "${task.title}" as complete`}
+        aria-label={
+          isDone
+            ? `Mark "${task.title}" as incomplete`
+            : `Mark "${task.title}" as complete`
+        }
         className="mt-0.5 -ml-1.5 p-2 rounded-md text-zinc-400 hover:text-zinc-900 transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         {isDone ? (
@@ -58,6 +64,16 @@ export function TaskRow({
           </button>
 
           <div className="flex items-center gap-1 shrink-0 -mt-1 -mr-1">
+            <select
+              aria-label={`Change status for "${task.title}"`}
+              value={task.status}
+              onChange={(e) => onStatusChange(task, e.target.value as TaskStatus)}
+              className="hidden sm:block mr-1 px-2 py-1 text-xs text-zinc-600 bg-transparent hover:bg-zinc-100 border border-transparent hover:border-zinc-200 rounded-md focus:outline-none focus:border-zinc-300 focus:ring-2 focus:ring-blue-600/20 cursor-pointer"
+            >
+              <option value="todo">To Do</option>
+              <option value="in_progress">In Progress</option>
+              <option value="done">Completed</option>
+            </select>
             <button
               type="button"
               onClick={() => onEdit(task)}
@@ -88,6 +104,10 @@ export function TaskRow({
         )}
 
         <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-zinc-500">
+          <span className="font-medium text-zinc-700">{task.category}</span>
+
+          <span aria-hidden="true">·</span>
+
           <span
             className={
               isDone
@@ -119,14 +139,16 @@ export function TaskRow({
               overdue ? 'text-red-600 font-medium' : 'text-zinc-500'
             }`}
           >
-            {overdue ? `Overdue · ${formatDueDate(task.dueDate)}` : formatDueDate(task.dueDate)}
+            {overdue
+              ? `Overdue · ${formatDueDate(task.dueDate)}`
+              : formatDueDate(task.dueDate)}
           </span>
 
-          <span aria-hidden="true" className="hidden sm:inline">
+          <span aria-hidden="true" className="hidden md:inline">
             ·
           </span>
 
-          <span className="hidden sm:inline font-mono tabular-nums text-zinc-400">
+          <span className="hidden md:inline font-mono tabular-nums text-zinc-400">
             Updated {formatTimestamp(task.updatedAt)}
           </span>
         </div>

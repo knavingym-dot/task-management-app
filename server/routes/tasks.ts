@@ -6,29 +6,20 @@ import {
 } from '../../src/shared/validation.ts';
 import { getDb } from '../db/connection.ts';
 import {
-  countTasksForUser,
-  createTaskForUser,
-  deleteTaskForUser,
-  findTaskByIdForUser,
-  getTaskSummaryForUser,
-  listTasksForUser,
-  updateTaskForUser,
+  countTasks,
+  createTask,
+  deleteTask,
+  findTaskById,
+  getTaskSummary,
+  listTasks,
+  updateTask,
 } from '../db/repositories.ts';
-import { insertStarterTasksForUser } from '../db/securityAndSeeds.ts';
-import { requireAuth, type AuthenticatedRequest } from '../middleware/auth.ts';
+import { insertStarterTasks } from '../db/starterTasks.ts';
 import { taskRealtimeHub } from '../realtime/hub.ts';
 
 export const tasksRouter = Router();
 
-tasksRouter.use(requireAuth);
-
-tasksRouter.get('/stream', (req: AuthenticatedRequest, res) => {
-  const user = req.user;
-  if (!user) {
-    res.status(401).end();
-    return;
-  }
-
+tasksRouter.get('/stream', (req, res) => {
   res.setHeader('Content-Type', 'text/event-stream');
   res.setHeader('Cache-Control', 'no-cache, no-transform');
   res.setHeader('Connection', 'keep-alive');
@@ -37,7 +28,7 @@ tasksRouter.get('/stream', (req: AuthenticatedRequest, res) => {
 
   res.write(`event: connected\ndata: ${JSON.stringify({ ok: true })}\n\n`);
 
-  const unsubscribe = taskRealtimeHub.subscribe(user.id, res);
+  const unsubscribe = taskRealtimeHub.subscribe(res);
   const heartbeat = setInterval(() => {
     try {
       res.write(': heartbeat\n\n');
@@ -52,8 +43,7 @@ tasksRouter.get('/stream', (req: AuthenticatedRequest, res) => {
   });
 });
 
-tasksRouter.get('/', (req: AuthenticatedRequest, res) => {
-  const user = req.user!;
+tasksRouter.get('/', (req, res) => {
   const parsedQuery = taskQuerySchema.safeParse(req.query);
   if (!parsedQuery.success) {
     res.status(400).json({ error: 'Invalid filter or sort parameters.' });
@@ -61,14 +51,13 @@ tasksRouter.get('/', (req: AuthenticatedRequest, res) => {
   }
 
   const db = getDb();
-  const tasks = listTasksForUser(db, user.id, parsedQuery.data);
-  const summary = getTaskSummaryForUser(db, user.id);
+  const tasks = listTasks(db, parsedQuery.data);
+  const summary = getTaskSummary(db);
 
   res.json({ tasks, summary });
 });
 
-tasksRouter.get('/:id', (req: AuthenticatedRequest, res) => {
-  const user = req.user!;
+tasksRouter.get('/:id', (req, res) => {
   const taskId = String(req.params.id || '').trim();
   if (!taskId) {
     res.status(400).json({ error: 'Task ID is required.' });
@@ -76,7 +65,7 @@ tasksRouter.get('/:id', (req: AuthenticatedRequest, res) => {
   }
 
   const db = getDb();
-  const task = findTaskByIdForUser(db, taskId, user.id);
+  const task = findTaskById(db, taskId);
   if (!task) {
     res.status(404).json({ error: 'Task not found.' });
     return;
@@ -85,8 +74,7 @@ tasksRouter.get('/:id', (req: AuthenticatedRequest, res) => {
   res.json({ task });
 });
 
-tasksRouter.post('/', (req: AuthenticatedRequest, res) => {
-  const user = req.user!;
+tasksRouter.post('/', (req, res) => {
   const parsed = createTaskSchema.safeParse(req.body);
   if (!parsed.success) {
     const firstIssue = parsed.error.issues[0];
@@ -98,9 +86,9 @@ tasksRouter.post('/', (req: AuthenticatedRequest, res) => {
   }
 
   const db = getDb();
-  const task = createTaskForUser(db, user.id, parsed.data);
+  const task = createTask(db, parsed.data);
 
-  taskRealtimeHub.publishToUser(user.id, {
+  taskRealtimeHub.publish({
     type: 'tasks_changed',
     action: 'created',
     taskId: task.id,
@@ -110,21 +98,19 @@ tasksRouter.post('/', (req: AuthenticatedRequest, res) => {
   res.status(201).json({ task });
 });
 
-tasksRouter.post('/seed-starter', (req: AuthenticatedRequest, res) => {
-  const user = req.user!;
+tasksRouter.post('/seed-starter', (_req, res) => {
   const db = getDb();
-
-  const existingCount = countTasksForUser(db, user.id);
+  const existingCount = countTasks(db);
   if (existingCount > 0) {
     res.status(409).json({
-      error: 'Starter tasks can only be loaded when your workspace has no tasks yet.',
+      error: 'Starter tasks can only be loaded when the task list is empty.',
     });
     return;
   }
 
-  const inserted = insertStarterTasksForUser(db, user.id);
+  const inserted = insertStarterTasks(db);
 
-  taskRealtimeHub.publishToUser(user.id, {
+  taskRealtimeHub.publish({
     type: 'tasks_changed',
     action: 'seeded',
     timestamp: new Date().toISOString(),
@@ -133,8 +119,7 @@ tasksRouter.post('/seed-starter', (req: AuthenticatedRequest, res) => {
   res.status(201).json({ inserted });
 });
 
-tasksRouter.patch('/:id', (req: AuthenticatedRequest, res) => {
-  const user = req.user!;
+tasksRouter.patch('/:id', (req, res) => {
   const taskId = String(req.params.id || '').trim();
   if (!taskId) {
     res.status(400).json({ error: 'Task ID is required.' });
@@ -152,13 +137,13 @@ tasksRouter.patch('/:id', (req: AuthenticatedRequest, res) => {
   }
 
   const db = getDb();
-  const updated = updateTaskForUser(db, taskId, user.id, parsed.data);
+  const updated = updateTask(db, taskId, parsed.data);
   if (!updated) {
     res.status(404).json({ error: 'Task not found.' });
     return;
   }
 
-  taskRealtimeHub.publishToUser(user.id, {
+  taskRealtimeHub.publish({
     type: 'tasks_changed',
     action: 'updated',
     taskId: updated.id,
@@ -168,8 +153,7 @@ tasksRouter.patch('/:id', (req: AuthenticatedRequest, res) => {
   res.json({ task: updated });
 });
 
-tasksRouter.delete('/:id', (req: AuthenticatedRequest, res) => {
-  const user = req.user!;
+tasksRouter.delete('/:id', (req, res) => {
   const taskId = String(req.params.id || '').trim();
   if (!taskId) {
     res.status(400).json({ error: 'Task ID is required.' });
@@ -177,13 +161,13 @@ tasksRouter.delete('/:id', (req: AuthenticatedRequest, res) => {
   }
 
   const db = getDb();
-  const deleted = deleteTaskForUser(db, taskId, user.id);
+  const deleted = deleteTask(db, taskId);
   if (!deleted) {
     res.status(404).json({ error: 'Task not found.' });
     return;
   }
 
-  taskRealtimeHub.publishToUser(user.id, {
+  taskRealtimeHub.publish({
     type: 'tasks_changed',
     action: 'deleted',
     taskId,

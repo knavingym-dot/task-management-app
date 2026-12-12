@@ -2,20 +2,22 @@ export type TaskStatus = 'todo' | 'in_progress' | 'done';
 
 export type TaskPriority = 'low' | 'medium' | 'high';
 
-export type TaskSortField = 'updated_desc' | 'due_asc' | 'due_desc';
+export type TaskSortField = 'updated_desc' | 'due_asc' | 'due_desc' | 'priority_desc';
 
-export interface UserDTO {
-  id: string;
-  name: string;
-  email: string;
-  createdAt: string;
-}
+export const DEFAULT_CATEGORIES = [
+  'Data Structures',
+  'Java Programming',
+  'Algorithms',
+  'System Design',
+  'Databases',
+  'General',
+] as const;
 
 export interface TaskDTO {
   id: string;
-  userId: string;
   title: string;
   description: string;
+  category: string;
   status: TaskStatus;
   priority: TaskPriority;
   dueDate: string | null;
@@ -29,6 +31,7 @@ export interface TaskSummary {
   inProgress: number;
   done: number;
   overdue: number;
+  categories: Array<{ name: string; count: number }>;
 }
 
 export interface TaskListResponse {

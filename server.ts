@@ -4,12 +4,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { getDb } from './server/db/connection.ts';
 import { runMigrations } from './server/db/migrations.ts';
-import { authRouter } from './server/routes/auth.ts';
+import { ensureInitialStarterTasks } from './server/db/starterTasks.ts';
 import { tasksRouter } from './server/routes/tasks.ts';
 
 async function startServer(): Promise<void> {
   const db = getDb();
   runMigrations(db);
+  ensureInitialStarterTasks(db);
 
   const app = express();
   app.set('trust proxy', 1);
@@ -21,7 +22,6 @@ async function startServer(): Promise<void> {
     res.json({ ok: true });
   });
 
-  app.use('/api/auth', authRouter);
   app.use('/api/tasks', tasksRouter);
 
   app.use('/api/*', (_req, res) => {
