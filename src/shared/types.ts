@@ -7,10 +7,10 @@ export type TaskSortField = 'updated_desc' | 'due_asc' | 'due_desc' | 'priority_
 export const DEFAULT_CATEGORIES = [
   'Data Structures',
   'Java Programming',
-  'Algorithms',
-  'System Design',
-  'Databases',
-  'General',
+  'System Architecture',
+  'Cloud & DevOps',
+  'Database Engineering',
+  'Product & Career',
 ] as const;
 
 export interface TaskDTO {
@@ -31,7 +31,13 @@ export interface TaskSummary {
   inProgress: number;
   done: number;
   overdue: number;
+  highPriorityOpen: number;
   categories: Array<{ name: string; count: number }>;
+  priorities: {
+    high: number;
+    medium: number;
+    low: number;
+  };
 }
 
 export interface TaskListResponse {

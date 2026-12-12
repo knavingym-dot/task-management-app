@@ -2,13 +2,13 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import {
   AlertCircle,
   Check,
+  CheckSquare,
   LayoutGrid,
   List,
-  Menu,
   Plus,
+  RotateCcw,
   Search,
-  Sparkles,
-  X,
+  Trash2,
 } from 'lucide-react';
 import {
   DEFAULT_CATEGORIES,
@@ -34,7 +34,13 @@ const EMPTY_SUMMARY: TaskSummary = {
   inProgress: 0,
   done: 0,
   overdue: 0,
+  highPriorityOpen: 0,
   categories: [],
+  priorities: {
+    high: 0,
+    medium: 0,
+    low: 0,
+  },
 };
 
 export function Dashboard() {
@@ -54,11 +60,11 @@ export function Dashboard() {
 
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [mobileNavOpen, setMobileNavOpen] = useState(false);
 
   const [formOpen, setFormOpen] = useState(false);
   const [editingTask, setEditingTask] = useState<TaskDTO | null>(null);
   const [deletingTask, setDeletingTask] = useState<TaskDTO | null>(null);
+  const [clearAllOpen, setClearAllOpen] = useState(false);
   const [seedingStarter, setSeedingStarter] = useState(false);
   const [toastMessage, setToastMessage] = useState<string | null>(null);
 
@@ -130,16 +136,19 @@ export function Dashboard() {
         description: '',
         category: quickCategory,
         priority: quickPriority,
-        status: statusFilter === 'done' ? 'todo' : statusFilter === 'in_progress' ? 'in_progress' : 'todo',
+        status:
+          statusFilter === 'done'
+            ? 'todo'
+            : statusFilter === 'in_progress'
+              ? 'in_progress'
+              : 'todo',
         dueDate: null,
       });
       setQuickTitle('');
       showToast('Task added');
       await fetchTasks({ silent: true });
     } catch (err) {
-      setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to add task.'
-      );
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to add task.');
     } finally {
       setQuickAdding(false);
     }
@@ -177,7 +186,7 @@ export function Dashboard() {
           ? 'Task marked complete'
           : nextStatus === 'in_progress'
             ? 'Moved to In Progress'
-            : 'Moved to To Do'
+            : 'Task reopened'
       );
       await fetchTasks({ silent: true });
     } catch (err) {
@@ -201,8 +210,20 @@ export function Dashboard() {
       await fetchTasks({ silent: true });
     } catch (err) {
       setDeletingTask(null);
+      setErrorMessage(err instanceof Error ? err.message : 'Unable to delete task.');
+    }
+  }
+
+  async function handleClearAll() {
+    try {
+      await tasksApi.clearAll();
+      setClearAllOpen(false);
+      showToast('All tasks cleared');
+      await fetchTasks({ silent: true });
+    } catch (err) {
+      setClearAllOpen(false);
       setErrorMessage(
-        err instanceof Error ? err.message : 'Unable to delete task.'
+        err instanceof Error ? err.message : 'Unable to clear tasks.'
       );
     }
   }
@@ -212,7 +233,7 @@ export function Dashboard() {
     setErrorMessage(null);
     try {
       await tasksApi.seedStarter();
-      showToast('Loaded Data Structures & Java sample tasks');
+      showToast('Loaded curated engineering tasks');
       await fetchTasks({ silent: true });
     } catch (err) {
       setErrorMessage(
@@ -244,305 +265,357 @@ export function Dashboard() {
     return Array.from(names);
   }, [summary.categories]);
 
-  const viewTitle = useMemo(() => {
-    if (categoryFilter !== 'all') {
-      return categoryFilter;
-    }
-    switch (statusFilter) {
-      case 'todo':
-        return 'To Do';
-      case 'in_progress':
-        return 'In Progress';
-      case 'done':
-        return 'Completed';
-      default:
-        return 'All Tasks';
-    }
-  }, [statusFilter, categoryFilter]);
+  const completionPct = useMemo(() => {
+    if (summary.total === 0) return 0;
+    return Math.round((summary.done / summary.total) * 100);
+  }, [summary.done, summary.total]);
 
-  const statusNavItems: Array<{
-    id: StatusFilter;
-    label: string;
-    count: number;
-  }> = [
-    { id: 'all', label: 'All Tasks', count: summary.total },
-    { id: 'todo', label: 'To Do', count: summary.todo },
-    { id: 'in_progress', label: 'In Progress', count: summary.inProgress },
-    { id: 'done', label: 'Completed', count: summary.done },
+  const topNavItems: Array<{ id: StatusFilter; label: string }> = [
+    { id: 'all', label: 'All Tasks' },
+    { id: 'todo', label: 'To Do' },
+    { id: 'in_progress', label: 'In Progress' },
+    { id: 'done', label: 'Completed' },
   ];
 
-  const sidebarContent = (
-    <div className="flex flex-col h-full justify-between p-5 bg-zinc-50/70">
-      <div className="space-y-7">
-        <div className="flex items-center justify-between">
-          <span className="text-lg font-semibold tracking-tight text-zinc-950 whitespace-nowrap">
-            Clearlist
-          </span>
+  return (
+    <div className="min-h-screen bg-white text-zinc-950">
+      <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-zinc-200">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <button
             type="button"
-            onClick={() => setMobileNavOpen(false)}
-            aria-label="Close navigation menu"
-            className="lg:hidden p-2 -mr-2 text-zinc-500 hover:text-zinc-950 rounded-md"
+            onClick={clearFilters}
+            className="inline-flex items-center gap-2.5 text-zinc-950 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-md"
           >
-            <X className="w-5 h-5" />
+            <span className="w-7 h-7 rounded-lg bg-zinc-950 text-white inline-flex items-center justify-center">
+              <CheckSquare className="w-4 h-4" />
+            </span>
+            <span className="text-base font-semibold tracking-tight">Clearlist</span>
+          </button>
+
+          <nav aria-label="Task status navigation" className="hidden md:flex items-center gap-6">
+            {topNavItems.map((item) => {
+              const active = statusFilter === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setStatusFilter(item.id)}
+                  className={`py-1.5 text-sm transition-colors whitespace-nowrap shrink-0 border-b-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    active
+                      ? 'border-blue-600 text-zinc-950 font-semibold'
+                      : 'border-transparent text-zinc-500 hover:text-zinc-950 font-medium'
+                  }`}
+                >
+                  {item.label}
+                </button>
+              );
+            })}
+          </nav>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingTask(null);
+              setFormOpen(true);
+            }}
+            className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-zinc-950 hover:bg-zinc-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New Task</span>
           </button>
         </div>
+      </header>
 
-        <nav aria-label="Task views" className="space-y-1">
-          {statusNavItems.map((item) => {
-            const active = statusFilter === item.id && categoryFilter === 'all';
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => {
-                  setStatusFilter(item.id);
-                  setCategoryFilter('all');
-                  setMobileNavOpen(false);
-                }}
-                className={`w-full flex items-center justify-between px-3 py-2.5 text-sm rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                  active
-                    ? 'bg-white text-zinc-950 font-medium border border-zinc-200'
-                    : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/80 border border-transparent'
-                }`}
-              >
-                <span>{item.label}</span>
-                <span className="font-mono tabular-nums text-xs text-zinc-500">
-                  {item.count}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-
-        <div className="pt-5 border-t border-zinc-200">
-          <p className="px-3 mb-2 text-xs font-medium text-zinc-500">
-            Topics
+      <div className="max-w-6xl mx-auto px-4 sm:px-6 pt-8 pb-6 border-b border-zinc-200 flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div>
+          <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-zinc-950 text-balance">
+            Engineering &amp; Study Workspace
+          </h1>
+          <p className="mt-1.5 text-sm text-zinc-600">
+            Organize milestones across Data Structures, Java Programming, System Architecture, Cloud, and Databases.
           </p>
-          <div className="space-y-1">
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <div
+            role="group"
+            aria-label="Layout mode"
+            className="inline-flex items-center p-1 bg-zinc-100 rounded-lg"
+          >
             <button
               type="button"
-              onClick={() => {
-                setCategoryFilter('all');
-                setMobileNavOpen(false);
-              }}
-              className={`w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                categoryFilter === 'all'
-                  ? 'bg-zinc-200/60 text-zinc-950 font-medium'
-                  : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/80'
+              onClick={() => setViewMode('list')}
+              aria-pressed={viewMode === 'list'}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                viewMode === 'list'
+                  ? 'bg-white text-zinc-950 shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-950'
               }`}
             >
-              <span>All topics</span>
-              <span className="font-mono tabular-nums text-xs text-zinc-500">
-                {summary.total}
-              </span>
+              <List className="w-3.5 h-3.5" />
+              <span>List</span>
             </button>
-            {summary.categories.map((cat) => {
-              const active = categoryFilter === cat.name;
-              return (
+            <button
+              type="button"
+              onClick={() => setViewMode('board')}
+              aria-pressed={viewMode === 'board'}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                viewMode === 'board'
+                  ? 'bg-white text-zinc-950 shadow-xs'
+                  : 'text-zinc-600 hover:text-zinc-950'
+              }`}
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span>Board</span>
+            </button>
+          </div>
+
+          {summary.total === 0 ? (
+            <button
+              type="button"
+              disabled={seedingStarter}
+              onClick={handleLoadStarterTasks}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100/70 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{seedingStarter ? 'Loading...' : 'Load Starter Tasks'}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setClearAllOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-red-600 bg-white border border-red-200 hover:bg-red-50 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Clear All Tasks</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-7 grid grid-cols-1 lg:grid-cols-[276px_1fr] gap-6 items-start">
+        <aside className="space-y-5">
+          <section
+            aria-label="Progress overview"
+            className="bg-white border border-zinc-200 rounded-xl p-5"
+          >
+            <div className="flex items-baseline justify-between gap-2">
+              <h2 className="text-sm font-semibold text-zinc-950">Progress</h2>
+              <span className="text-xl font-semibold text-blue-600 font-mono tabular-nums">
+                {completionPct}%
+              </span>
+            </div>
+
+            <div className="mt-3 h-2 w-full bg-zinc-100 rounded-full overflow-hidden">
+              <div
+                className="h-full bg-blue-600 rounded-full transition-all duration-300"
+                style={{ width: `${completionPct}%` }}
+              />
+            </div>
+
+            <p className="mt-2.5 text-xs text-zinc-600 font-mono tabular-nums">
+              <span className="font-semibold text-zinc-950">{summary.done}</span> of{' '}
+              <span className="font-semibold text-zinc-950">{summary.total}</span> tasks completed
+            </p>
+
+            <dl className="mt-4 pt-4 border-t border-zinc-200 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between">
+                <dt className="text-zinc-600">To Do</dt>
+                <dd className="font-mono tabular-nums font-semibold text-zinc-950">
+                  {summary.todo}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-zinc-600">In Progress</dt>
+                <dd className="font-mono tabular-nums font-semibold text-blue-700">
+                  {summary.inProgress}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-zinc-600">Completed</dt>
+                <dd className="font-mono tabular-nums font-semibold text-emerald-700">
+                  {summary.done}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between">
+                <dt className="text-zinc-600">High priority open</dt>
+                <dd className="font-mono tabular-nums font-semibold text-red-600">
+                  {summary.highPriorityOpen}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
+          <section
+            aria-label="Topic and priority filters"
+            className="bg-white border border-zinc-200 rounded-xl p-5 space-y-6"
+          >
+            <div>
+              <h2 className="px-2.5 mb-2 text-xs font-medium text-zinc-500">
+                Topics
+              </h2>
+              <div className="space-y-1">
                 <button
-                  key={cat.name}
                   type="button"
-                  onClick={() => {
-                    setCategoryFilter(cat.name);
-                    setQuickCategory(cat.name);
-                    setMobileNavOpen(false);
-                  }}
-                  className={`w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                    active
-                      ? 'bg-white text-zinc-950 font-medium border border-zinc-200'
-                      : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/80 border border-transparent'
+                  onClick={() => setCategoryFilter('all')}
+                  className={`w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                    categoryFilter === 'all'
+                      ? 'bg-blue-50 text-blue-700 font-medium'
+                      : 'text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950'
                   }`}
                 >
-                  <span className="truncate">{cat.name}</span>
-                  <span className="font-mono tabular-nums text-xs text-zinc-500 ml-2">
-                    {cat.count}
+                  <span>All Topics</span>
+                  <span className="font-mono tabular-nums text-xs">
+                    {summary.total}
                   </span>
                 </button>
-              );
-            })}
-          </div>
-        </div>
 
-        <div className="pt-5 border-t border-zinc-200">
-          <p className="px-3 mb-2 text-xs font-medium text-zinc-500">
-            Priority filter
-          </p>
-          <div className="space-y-1">
-            {(['all', 'high', 'medium', 'low'] as const).map((level) => {
-              const active = priorityFilter === level;
-              const label =
-                level === 'all'
-                  ? 'Any priority'
-                  : `${level.charAt(0).toUpperCase()}${level.slice(1)} priority`;
-              return (
-                <button
-                  key={level}
-                  type="button"
-                  onClick={() => {
-                    setPriorityFilter(level);
-                    setMobileNavOpen(false);
-                  }}
-                  className={`w-full text-left px-3 py-2 text-sm rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
-                    active
-                      ? 'bg-zinc-200/60 text-zinc-950 font-medium'
-                      : 'text-zinc-600 hover:text-zinc-950 hover:bg-zinc-100/80'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      </div>
-
-      <div className="pt-5 border-t border-zinc-200 px-1 text-xs text-zinc-500">
-        <span>Minimalist Task Workspace</span>
-      </div>
-    </div>
-  );
-
-  return (
-    <div className="min-h-screen bg-white text-zinc-950 lg:grid lg:grid-cols-[252px_1fr]">
-      <aside className="hidden lg:block border-r border-zinc-200 min-h-screen">
-        {sidebarContent}
-      </aside>
-
-      {mobileNavOpen && (
-        <div
-          className="fixed inset-0 z-40 lg:hidden bg-zinc-950/30"
-          onMouseDown={(e) => {
-            if (e.target === e.currentTarget) setMobileNavOpen(false);
-          }}
-        >
-          <aside className="w-72 max-w-[85vw] h-full bg-white border-r border-zinc-200 overflow-y-auto">
-            {sidebarContent}
-          </aside>
-        </div>
-      )}
-
-      <div className="flex flex-col min-w-0">
-        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-xs border-b border-zinc-200 px-4 py-3.5 sm:px-8">
-          <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileNavOpen(true)}
-                aria-label="Open navigation menu"
-                className="lg:hidden p-2 -ml-2 text-zinc-700 hover:text-zinc-950 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              >
-                <Menu className="w-5 h-5" />
-              </button>
-              <div className="min-w-0">
-                <h1 className="text-lg sm:text-xl font-semibold tracking-tight text-zinc-950 truncate">
-                  {viewTitle}
-                </h1>
+                {summary.categories.map((cat) => {
+                  const active = categoryFilter === cat.name;
+                  return (
+                    <button
+                      key={cat.name}
+                      type="button"
+                      onClick={() => {
+                        setCategoryFilter(cat.name);
+                        setQuickCategory(cat.name);
+                      }}
+                      className={`w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                        active
+                          ? 'bg-blue-50 text-blue-700 font-medium'
+                          : 'text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950'
+                      }`}
+                    >
+                      <span className="truncate">{cat.name}</span>
+                      <span className="font-mono tabular-nums text-xs ml-2">
+                        {cat.count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setEditingTask(null);
-                setFormOpen(true);
-              }}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-zinc-950 hover:bg-zinc-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
-            >
-              <Plus className="w-4 h-4" />
-              <span>New Task</span>
-            </button>
-          </div>
-        </header>
+            <div className="pt-5 border-t border-zinc-200">
+              <h2 className="px-2.5 mb-2 text-xs font-medium text-zinc-500">
+                Priority
+              </h2>
+              <div className="space-y-1">
+                {(
+                  [
+                    { id: 'all', label: 'All Priorities', count: summary.total },
+                    { id: 'high', label: 'High', count: summary.priorities.high },
+                    { id: 'medium', label: 'Medium', count: summary.priorities.medium },
+                    { id: 'low', label: 'Low', count: summary.priorities.low },
+                  ] as const
+                ).map((item) => {
+                  const active = priorityFilter === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => setPriorityFilter(item.id)}
+                      className={`w-full flex items-center justify-between px-3 py-2 text-sm rounded-lg transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${
+                        active
+                          ? 'bg-blue-50 text-blue-700 font-medium'
+                          : 'text-zinc-700 hover:bg-zinc-50 hover:text-zinc-950'
+                      }`}
+                    >
+                      <span>{item.label}</span>
+                      <span className="font-mono tabular-nums text-xs">
+                        {item.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </section>
+        </aside>
 
-        <main className="flex-1 px-4 py-6 sm:px-8 sm:py-8">
-          <div className="max-w-5xl mx-auto space-y-6">
-            <section
-              aria-label="Task summary"
-              className="border border-zinc-200 rounded-lg bg-white grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200"
-            >
-              <div className="p-4">
-                <p className="text-xs text-zinc-500">Total tasks</p>
-                <p className="mt-1 text-2xl font-semibold text-zinc-950 font-mono tabular-nums">
-                  {summary.total}
-                </p>
-              </div>
-              <div className="p-4">
-                <p className="text-xs text-zinc-500">To Do</p>
-                <p className="mt-1 text-2xl font-semibold text-zinc-950 font-mono tabular-nums">
-                  {summary.todo}
-                </p>
-              </div>
-              <div className="p-4">
-                <p className="text-xs text-zinc-500">In Progress</p>
-                <p className="mt-1 text-2xl font-semibold text-blue-700 font-mono tabular-nums">
-                  {summary.inProgress}
-                </p>
-              </div>
-              <div className="p-4">
-                <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs text-zinc-500">Completed</p>
-                  {summary.overdue > 0 && (
-                    <span className="text-xs text-red-600 font-medium font-mono tabular-nums">
-                      {summary.overdue} overdue
-                    </span>
-                  )}
-                </div>
-                <p className="mt-1 text-2xl font-semibold text-emerald-700 font-mono tabular-nums">
-                  {summary.done}
-                </p>
-              </div>
-            </section>
+        <div className="min-w-0 space-y-5">
+          <form
+            onSubmit={handleQuickAdd}
+            className="bg-white border border-zinc-200 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5"
+          >
+            <input
+              type="text"
+              value={quickTitle}
+              onChange={(e) => setQuickTitle(e.target.value)}
+              placeholder="Enter a new task..."
+              aria-label="Quick add task title"
+              maxLength={140}
+              className="flex-1 min-w-0 px-3.5 py-2.5 text-sm text-zinc-950 bg-white border border-zinc-200 rounded-lg placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
+            />
+            <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
+              <select
+                aria-label="Quick add priority"
+                value={quickPriority}
+                onChange={(e) => setQuickPriority(e.target.value as TaskPriority)}
+                className="px-3 py-2.5 text-sm text-zinc-800 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-950"
+              >
+                <option value="high">High</option>
+                <option value="medium">Medium</option>
+                <option value="low">Low</option>
+              </select>
 
-            <form
-              onSubmit={handleQuickAdd}
-              className="border border-zinc-200 rounded-lg bg-white p-2 flex flex-col sm:flex-row sm:items-center gap-2"
-            >
-              <input
-                type="text"
-                value={quickTitle}
-                onChange={(e) => setQuickTitle(e.target.value)}
-                placeholder="Quick add a task (e.g., Implement Dijkstra's shortest path)..."
-                aria-label="Quick add task title"
-                maxLength={140}
-                className="flex-1 min-w-0 px-3 py-2 text-sm text-zinc-950 bg-transparent placeholder:text-zinc-400 focus:outline-none"
-              />
-              <div className="flex flex-wrap items-center gap-2 sm:shrink-0 px-1 sm:px-0">
-                <select
-                  aria-label="Quick add topic"
-                  value={quickCategory}
-                  onChange={(e) => setQuickCategory(e.target.value)}
-                  className="px-2.5 py-2 text-xs text-zinc-700 bg-zinc-50 border border-zinc-200 rounded-md focus:outline-none focus:border-zinc-950"
-                >
-                  {availableCategories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label="Quick add priority"
-                  value={quickPriority}
-                  onChange={(e) => setQuickPriority(e.target.value as TaskPriority)}
-                  className="px-2.5 py-2 text-xs text-zinc-700 bg-zinc-50 border border-zinc-200 rounded-md focus:outline-none focus:border-zinc-950"
-                >
-                  <option value="high">High</option>
-                  <option value="medium">Medium</option>
-                  <option value="low">Low</option>
-                </select>
-                <button
-                  type="submit"
-                  disabled={quickAdding || !quickTitle.trim()}
-                  className="px-3.5 py-2 text-xs font-medium text-white bg-zinc-950 hover:bg-zinc-800 disabled:opacity-40 rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                >
-                  {quickAdding ? 'Adding...' : 'Add'}
-                </button>
-              </div>
-            </form>
+              <select
+                aria-label="Quick add topic"
+                value={quickCategory}
+                onChange={(e) => setQuickCategory(e.target.value)}
+                className="px-3 py-2.5 text-sm text-zinc-800 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-950"
+              >
+                {availableCategories.map((cat) => (
+                  <option key={cat} value={cat}>
+                    {cat}
+                  </option>
+                ))}
+              </select>
 
-            <section
-              aria-label="Filter, sort, and layout controls"
-              className="flex flex-col lg:flex-row lg:items-center gap-3"
+              <button
+                type="submit"
+                disabled={quickAdding || !quickTitle.trim()}
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-45 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{quickAdding ? 'Adding...' : 'Add Task'}</span>
+              </button>
+            </div>
+          </form>
+
+          {errorMessage && (
+            <div
+              role="alert"
+              className="flex items-center justify-between gap-4 px-4 py-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-xl"
+            >
+              <div className="flex items-center gap-2.5 min-w-0">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{errorMessage}</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => void fetchTasks()}
+                className="px-3 py-1.5 text-xs font-medium text-red-800 bg-white border border-red-200 hover:bg-red-100/60 rounded-md whitespace-nowrap shrink-0"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          <section
+            aria-label="Task list workspace"
+            className={
+              viewMode === 'list'
+                ? 'bg-white border border-zinc-200 rounded-xl overflow-hidden'
+                : 'space-y-4'
+            }
+          >
+            <div
+              className={`flex flex-col md:flex-row md:items-center justify-between gap-3 ${
+                viewMode === 'list'
+                  ? 'px-5 py-4 border-b border-zinc-200 bg-white'
+                  : 'p-4 bg-white border border-zinc-200 rounded-xl'
+              }`}
             >
               <div className="relative flex-1 min-w-0">
                 <Search className="w-4 h-4 text-zinc-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -550,44 +623,18 @@ export function Dashboard() {
                   type="search"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search tasks, topics, or notes..."
+                  placeholder="Search tasks by title, topic, or notes..."
                   aria-label="Search tasks"
-                  className="w-full pl-10 pr-4 py-2.5 text-sm text-zinc-950 bg-white border border-zinc-200 rounded-lg placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
+                  className="w-full pl-10 pr-4 py-2 text-sm text-zinc-950 bg-white border border-zinc-200 rounded-lg placeholder:text-zinc-400 focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
                 />
               </div>
 
-              <div className="flex flex-wrap items-center gap-2.5">
-                <select
-                  aria-label="Filter by topic"
-                  value={categoryFilter}
-                  onChange={(e) => setCategoryFilter(e.target.value)}
-                  className="px-3 py-2.5 text-sm text-zinc-900 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
-                >
-                  <option value="all">All topics</option>
-                  {availableCategories.map((cat) => (
-                    <option key={cat} value={cat}>
-                      {cat}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  aria-label="Filter by status"
-                  value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                  className="px-3 py-2.5 text-sm text-zinc-900 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
-                >
-                  <option value="all">All statuses</option>
-                  <option value="todo">To Do</option>
-                  <option value="in_progress">In Progress</option>
-                  <option value="done">Completed</option>
-                </select>
-
+              <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                 <select
                   aria-label="Sort tasks"
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as TaskSortField)}
-                  className="px-3 py-2.5 text-sm text-zinc-900 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-950 focus:ring-2 focus:ring-blue-600/20"
+                  className="px-3 py-2 text-xs font-medium text-zinc-700 bg-white border border-zinc-200 rounded-lg focus:outline-none focus:border-zinc-950"
                 >
                   <option value="updated_desc">Recently updated</option>
                   <option value="priority_desc">Priority (high first)</option>
@@ -596,164 +643,138 @@ export function Dashboard() {
                 </select>
 
                 <div
-                  role="group"
-                  aria-label="View layout"
+                  role="tablist"
+                  aria-label="Status filter"
                   className="inline-flex items-center p-1 bg-zinc-100 rounded-lg"
                 >
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('list')}
-                    aria-label="List view"
-                    aria-pressed={viewMode === 'list'}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                      viewMode === 'list'
-                        ? 'bg-white text-zinc-950 shadow-xs'
-                        : 'text-zinc-600 hover:text-zinc-950'
-                    }`}
-                  >
-                    <List className="w-3.5 h-3.5" />
-                    <span>List</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setViewMode('board')}
-                    aria-label="Board view"
-                    aria-pressed={viewMode === 'board'}
-                    className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-                      viewMode === 'board'
-                        ? 'bg-white text-zinc-950 shadow-xs'
-                        : 'text-zinc-600 hover:text-zinc-950'
-                    }`}
-                  >
-                    <LayoutGrid className="w-3.5 h-3.5" />
-                    <span>Board</span>
-                  </button>
+                  {(
+                    [
+                      { id: 'all', label: 'All' },
+                      { id: 'todo', label: 'To Do' },
+                      { id: 'in_progress', label: 'In Progress' },
+                      { id: 'done', label: 'Completed' },
+                    ] as const
+                  ).map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={statusFilter === tab.id}
+                      onClick={() => setStatusFilter(tab.id)}
+                      className={`px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                        statusFilter === tab.id
+                          ? 'bg-white text-zinc-950 shadow-xs'
+                          : 'text-zinc-600 hover:text-zinc-950'
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
                 </div>
 
                 {hasActiveFilters && (
                   <button
                     type="button"
                     onClick={clearFilters}
-                    className="px-3 py-2.5 text-sm text-zinc-600 hover:text-zinc-950 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded-lg"
+                    className="px-2.5 py-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-950 whitespace-nowrap"
                   >
-                    Clear
+                    Reset
                   </button>
                 )}
               </div>
-            </section>
+            </div>
 
-            {errorMessage && (
-              <div
-                role="alert"
-                className="flex items-center justify-between gap-4 px-4 py-3 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg"
-              >
-                <div className="flex items-center gap-2.5 min-w-0">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{errorMessage}</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => void fetchTasks()}
-                  className="px-3 py-1.5 text-xs font-medium text-red-800 bg-white border border-red-200 hover:bg-red-100/60 rounded-md whitespace-nowrap shrink-0"
-                >
-                  Retry
-                </button>
-              </div>
-            )}
-
-            <section aria-label="Tasks">
-              {loading ? (
-                <div className="border border-zinc-200 rounded-lg divide-y divide-zinc-200 bg-white">
-                  {[0, 1, 2, 3].map((idx) => (
-                    <div key={idx} className="px-5 py-4 flex items-start gap-3 animate-pulse">
-                      <div className="w-5 h-5 rounded-full bg-zinc-200 mt-0.5 shrink-0" />
-                      <div className="flex-1 space-y-2">
-                        <div className="h-4 bg-zinc-200 rounded w-1/3" />
-                        <div className="h-3 bg-zinc-100 rounded w-2/3" />
-                      </div>
+            {loading ? (
+              <div className="divide-y divide-zinc-200 bg-white">
+                {[0, 1, 2, 3].map((idx) => (
+                  <div key={idx} className="px-5 py-4 flex items-center justify-between gap-4 animate-pulse">
+                    <div className="flex-1 space-y-2">
+                      <div className="h-4 bg-zinc-200 rounded w-1/2" />
+                      <div className="h-3 bg-zinc-100 rounded w-1/4" />
                     </div>
-                  ))}
-                </div>
-              ) : tasks.length === 0 ? (
-                <div className="border border-zinc-200 rounded-lg bg-white px-6 py-14 text-center">
-                  <h2 className="text-base font-semibold text-zinc-950">
-                    {summary.total === 0
-                      ? 'Your task workspace is empty'
-                      : 'No tasks match your filters'}
-                  </h2>
-                  <p className="mt-1.5 text-sm text-zinc-600 max-w-md mx-auto">
-                    {summary.total === 0
-                      ? 'Create a new task above or reload the curated Data Structures, Java Programming, and engineering starter tasks.'
-                      : 'Try adjusting your search query, topic, status, or priority filter.'}
-                  </p>
-                  <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-                    {summary.total === 0 ? (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingTask(null);
-                            setFormOpen(true);
-                          }}
-                          className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-white bg-zinc-950 hover:bg-zinc-800 rounded-lg transition-colors whitespace-nowrap"
-                        >
-                          <Plus className="w-4 h-4" />
-                          <span>Create task</span>
-                        </button>
-                        <button
-                          type="button"
-                          disabled={seedingStarter}
-                          onClick={handleLoadStarterTasks}
-                          className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-zinc-700 bg-white border border-zinc-300 hover:bg-zinc-50 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap"
-                        >
-                          <Sparkles className="w-4 h-4" />
-                          <span>
-                            {seedingStarter ? 'Loading tasks...' : 'Load starter tasks'}
-                          </span>
-                        </button>
-                      </>
-                    ) : (
+                    <div className="h-8 w-44 bg-zinc-100 rounded-lg" />
+                  </div>
+                ))}
+              </div>
+            ) : tasks.length === 0 ? (
+              <div className="px-6 py-14 text-center bg-white rounded-xl">
+                <h2 className="text-base font-semibold text-zinc-950">
+                  {summary.total === 0
+                    ? 'No tasks in your workspace'
+                    : 'No tasks match your filters'}
+                </h2>
+                <p className="mt-1.5 text-sm text-zinc-600 max-w-md mx-auto">
+                  {summary.total === 0
+                    ? 'Add a task above or load our curated Data Structures, Java Programming, System Architecture, Cloud, and Database tasks.'
+                    : 'Try clearing your search query or adjusting the topic, status, and priority filters.'}
+                </p>
+                <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                  {summary.total === 0 ? (
+                    <>
                       <button
                         type="button"
-                        onClick={clearFilters}
-                        className="px-4 py-2.5 text-sm font-medium text-zinc-700 bg-white border border-zinc-300 hover:bg-zinc-50 rounded-lg transition-colors whitespace-nowrap"
+                        onClick={() => {
+                          setEditingTask(null);
+                          setFormOpen(true);
+                        }}
+                        className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-white bg-zinc-950 hover:bg-zinc-800 rounded-lg transition-colors whitespace-nowrap"
                       >
-                        Reset filters
+                        <Plus className="w-4 h-4" />
+                        <span>Create task</span>
                       </button>
-                    )}
-                  </div>
+                      <button
+                        type="button"
+                        disabled={seedingStarter}
+                        onClick={handleLoadStarterTasks}
+                        className="inline-flex items-center gap-2 px-4 py-2 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 hover:bg-blue-100/70 rounded-lg transition-colors whitespace-nowrap"
+                      >
+                        <RotateCcw className="w-4 h-4" />
+                        <span>
+                          {seedingStarter ? 'Loading...' : 'Load Starter Tasks'}
+                        </span>
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={clearFilters}
+                      className="px-4 py-2 text-sm font-medium text-zinc-700 bg-white border border-zinc-300 hover:bg-zinc-50 rounded-lg transition-colors whitespace-nowrap"
+                    >
+                      Reset filters
+                    </button>
+                  )}
                 </div>
-              ) : viewMode === 'board' ? (
-                <TaskBoard
-                  tasks={tasks}
-                  onStatusChange={handleStatusChange}
-                  onEdit={(selected) => {
-                    setEditingTask(selected);
-                    setFormOpen(true);
-                  }}
-                  onRequestDelete={(selected) => setDeletingTask(selected)}
-                />
-              ) : (
-                <ul className="border border-zinc-200 rounded-lg divide-y divide-zinc-200 bg-white">
-                  {tasks.map((task) => (
-                    <TaskRow
-                      key={task.id}
-                      task={task}
-                      onToggleComplete={handleToggleComplete}
-                      onStatusChange={handleStatusChange}
-                      onEdit={(selected) => {
-                        setEditingTask(selected);
-                        setFormOpen(true);
-                      }}
-                      onRequestDelete={(selected) => setDeletingTask(selected)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-          </div>
-        </main>
-      </div>
+              </div>
+            ) : viewMode === 'board' ? (
+              <TaskBoard
+                tasks={tasks}
+                onStatusChange={handleStatusChange}
+                onEdit={(selected) => {
+                  setEditingTask(selected);
+                  setFormOpen(true);
+                }}
+                onRequestDelete={(selected) => setDeletingTask(selected)}
+              />
+            ) : (
+              <ul className="divide-y divide-zinc-200 bg-white">
+                {tasks.map((task) => (
+                  <TaskRow
+                    key={task.id}
+                    task={task}
+                    onToggleComplete={handleToggleComplete}
+                    onStatusChange={handleStatusChange}
+                    onEdit={(selected) => {
+                      setEditingTask(selected);
+                      setFormOpen(true);
+                    }}
+                    onRequestDelete={(selected) => setDeletingTask(selected)}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+        </div>
+      </main>
 
       <TaskFormModal
         open={formOpen}
@@ -768,8 +789,14 @@ export function Dashboard() {
 
       <DeleteConfirmModal
         task={deletingTask}
-        onCancel={() => setDeletingTask(null)}
-        onConfirm={handleDeleteTask}
+        clearAllOpen={clearAllOpen}
+        totalCount={summary.total}
+        onCancel={() => {
+          setDeletingTask(null);
+          setClearAllOpen(false);
+        }}
+        onConfirmTask={handleDeleteTask}
+        onConfirmClearAll={handleClearAll}
       />
 
       {toastMessage && (
@@ -778,7 +805,7 @@ export function Dashboard() {
           aria-live="polite"
           className="fixed bottom-5 right-5 z-50 flex items-center gap-2.5 px-4 py-3 text-sm font-medium text-zinc-950 bg-white border border-zinc-200 rounded-lg shadow-md"
         >
-          <Check className="w-4 h-4 text-emerald-600 shrink-0" />
+          <Check className="w-4 h-4 text-blue-600 shrink-0" />
           <span>{toastMessage}</span>
         </div>
       )}

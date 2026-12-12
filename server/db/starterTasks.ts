@@ -19,85 +19,94 @@ interface StarterTaskTemplate {
 
 const STARTER_TASKS: StarterTaskTemplate[] = [
   {
-    title: 'Implement Binary Search Tree (Insert, Delete & In-Order Traversal)',
+    title: 'Implement Red-Black Tree Insertion & Rotation Cases',
     description:
-      'Build a generic BST with recursive and iterative traversal, height calculation, and edge-case tests for two-child node deletion.',
+      'Code left/right rotations and color-flip rebalancing rules, then validate black-height invariants across randomized stress tests.',
     category: 'Data Structures',
     status: 'in_progress',
     priority: 'high',
     dueOffsetDays: 1,
   },
   {
-    title: 'Master Graph Traversals: BFS, DFS & Topological Sort',
+    title: 'Benchmark HashMap Open Addressing vs Separate Chaining',
     description:
-      'Implement adjacency list representation, detect cycles in directed graphs, and practice Kahn’s topological ordering algorithm.',
+      'Measure cache locality, probe sequence length, and resize latency at 0.5, 0.75, and 0.9 load factors.',
     category: 'Data Structures',
+    status: 'todo',
+    priority: 'medium',
+    dueOffsetDays: 4,
+  },
+  {
+    title: 'Refactor Payment Worker with Java 21 Virtual Threads',
+    description:
+      'Replace bounded platform thread pools with structured concurrency and verify pin-free synchronization around JDBC calls.',
+    category: 'Java Programming',
+    status: 'in_progress',
+    priority: 'high',
+    dueOffsetDays: 2,
+  },
+  {
+    title: 'Write JUnit 5 Parameterized Tests for Order Validator',
+    description:
+      'Cover edge cases for multi-currency rounding, expired promo codes, and idempotency key conflicts using @MethodSource.',
+    category: 'Java Programming',
+    status: 'todo',
+    priority: 'medium',
+    dueOffsetDays: 5,
+  },
+  {
+    title: 'Design Idempotent Webhook Processor with Transactional Outbox',
+    description:
+      'Draft sequence diagrams for deduplicating retried events and guaranteeing at-least-once delivery without distributed locks.',
+    category: 'System Architecture',
     status: 'todo',
     priority: 'high',
     dueOffsetDays: 3,
   },
   {
-    title: 'Build Min-Heap & Priority Queue from Scratch',
+    title: 'Document API Rate-Limiting Strategy (Token Bucket)',
     description:
-      'Write array-backed heapifyUp and heapifyDown operations in O(log n) time and test against k-th largest element benchmarks.',
-    category: 'Data Structures',
+      'Compare per-tenant sliding window counters against distributed token buckets and define HTTP 429 retry headers.',
+    category: 'System Architecture',
     status: 'done',
-    priority: 'medium',
-    dueOffsetDays: -1,
-  },
-  {
-    title: 'Java Streams, Lambdas & Optional Refactoring',
-    description:
-      'Refactor collection loops into expressive Stream pipelines using Collectors.groupingBy, flatMap, and null-safe Optional chains.',
-    category: 'Java Programming',
-    status: 'in_progress',
-    priority: 'medium',
-    dueOffsetDays: 2,
-  },
-  {
-    title: 'Java Concurrency: ExecutorService & CompletableFuture',
-    description:
-      'Build a concurrent job coordinator with fixed thread pools, async stage composition, and graceful executor shutdown.',
-    category: 'Java Programming',
-    status: 'todo',
-    priority: 'high',
-    dueOffsetDays: 4,
-  },
-  {
-    title: 'JVM Memory Model & Garbage Collection Study Notes',
-    description:
-      'Summarize stack frames vs heap regions, young/old generation promotion, and practical G1GC tuning flags.',
-    category: 'Java Programming',
-    status: 'todo',
     priority: 'low',
-    dueOffsetDays: 7,
+    dueOffsetDays: -2,
   },
   {
-    title: 'Dynamic Programming: Memoization vs Tabulation Patterns',
+    title: 'Configure Multi-Stage Docker Build for Spring Boot API',
     description:
-      'Work through 0/1 knapsack, longest common subsequence, and coin change state transitions with rolling array optimization.',
-    category: 'Algorithms',
-    status: 'todo',
-    priority: 'high',
-    dueOffsetDays: 5,
-  },
-  {
-    title: 'Design a Rate Limiter (Token Bucket & Sliding Window)',
-    description:
-      'Compare distributed sliding-window counters with local token buckets and document burst-handling trade-offs.',
-    category: 'System Design',
+      'Trim final container image using distroless JRE base, layer-cached Maven dependencies, and non-root runtime user.',
+    category: 'Cloud & DevOps',
     status: 'todo',
     priority: 'medium',
     dueOffsetDays: 6,
   },
   {
-    title: 'SQL Indexing: B-Tree Composite Indexes & Query Plans',
+    title: 'Audit Production Environment Secrets & Key Rotation Policy',
     description:
-      'Inspect EXPLAIN QUERY PLAN outputs on multi-column WHERE and ORDER BY clauses to eliminate full table scans.',
-    category: 'Databases',
+      'Verify zero secrets in build artifacts and establish 90-day automated rotation schedule for service credentials.',
+    category: 'Cloud & DevOps',
     status: 'done',
+    priority: 'high',
+    dueOffsetDays: -1,
+  },
+  {
+    title: 'Optimize Composite B-Tree Indexes for Reporting Queries',
+    description:
+      'Inspect EXPLAIN QUERY PLAN outputs on multi-column filters and eliminate sequential scans on high-volume audit tables.',
+    category: 'Database Engineering',
+    status: 'todo',
     priority: 'medium',
-    dueOffsetDays: -2,
+    dueOffsetDays: 3,
+  },
+  {
+    title: 'Prepare Technical Architecture Walkthrough for Team Review',
+    description:
+      'Summarize quarterly latency improvements, reliability trade-offs, and upcoming milestone priorities in a 10-minute deck.',
+    category: 'Product & Career',
+    status: 'todo',
+    priority: 'low',
+    dueOffsetDays: 7,
   },
 ];
 
@@ -139,7 +148,7 @@ export function insertStarterTasks(db: DatabaseSync): number {
 
 export function ensureInitialStarterTasks(db: DatabaseSync): number {
   const flag = db
-    .prepare("SELECT value FROM workspace_meta WHERE key = 'initial_seed_v2'")
+    .prepare("SELECT value FROM workspace_meta WHERE key = 'initial_seed_v3'")
     .get() as { value: string } | undefined;
 
   if (flag?.value === '1') {
@@ -156,7 +165,7 @@ export function ensureInitialStarterTasks(db: DatabaseSync): number {
   }
 
   db.prepare(
-    "INSERT OR REPLACE INTO workspace_meta (key, value) VALUES ('initial_seed_v2', '1')"
+    "INSERT OR REPLACE INTO workspace_meta (key, value) VALUES ('initial_seed_v3', '1')"
   ).run();
 
   return inserted;

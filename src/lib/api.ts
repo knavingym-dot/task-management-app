@@ -82,6 +82,10 @@ export const tasksApi = {
     request<{ ok: boolean; id: string }>(`/api/tasks/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     }),
+  clearAll: () =>
+    request<{ ok: boolean; removed: number }>('/api/tasks', {
+      method: 'DELETE',
+    }),
   seedStarter: () =>
     request<{ inserted: number }>('/api/tasks/seed-starter', {
       method: 'POST',

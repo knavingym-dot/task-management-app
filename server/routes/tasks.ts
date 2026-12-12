@@ -6,6 +6,7 @@ import {
 } from '../../src/shared/validation.ts';
 import { getDb } from '../db/connection.ts';
 import {
+  clearAllTasks,
   countTasks,
   createTask,
   deleteTask,
@@ -109,6 +110,9 @@ tasksRouter.post('/seed-starter', (_req, res) => {
   }
 
   const inserted = insertStarterTasks(db);
+  db.prepare(
+    "INSERT OR REPLACE INTO workspace_meta (key, value) VALUES ('initial_seed_v3', '1')"
+  ).run();
 
   taskRealtimeHub.publish({
     type: 'tasks_changed',
@@ -151,6 +155,19 @@ tasksRouter.patch('/:id', (req, res) => {
   });
 
   res.json({ task: updated });
+});
+
+tasksRouter.delete('/', (_req, res) => {
+  const db = getDb();
+  const removed = clearAllTasks(db);
+
+  taskRealtimeHub.publish({
+    type: 'tasks_changed',
+    action: 'deleted',
+    timestamp: new Date().toISOString(),
+  });
+
+  res.json({ ok: true, removed });
 });
 
 tasksRouter.delete('/:id', (req, res) => {

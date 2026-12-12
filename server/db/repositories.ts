@@ -58,7 +58,9 @@ export function listTasks(db: DatabaseSync, query: TaskQueryInput): TaskDTO[] {
   }
 
   if (query.q && query.q.length > 0) {
-    conditions.push('(LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(category) LIKE ?)');
+    conditions.push(
+      '(LOWER(title) LIKE ? OR LOWER(description) LIKE ? OR LOWER(category) LIKE ?)'
+    );
     const pattern = `%${query.q.toLowerCase()}%`;
     params.push(pattern, pattern, pattern);
   }
@@ -95,7 +97,11 @@ export function getTaskSummary(db: DatabaseSync): TaskSummary {
         COALESCE(SUM(CASE WHEN status = 'todo' THEN 1 ELSE 0 END), 0) AS todo,
         COALESCE(SUM(CASE WHEN status = 'in_progress' THEN 1 ELSE 0 END), 0) AS in_progress,
         COALESCE(SUM(CASE WHEN status = 'done' THEN 1 ELSE 0 END), 0) AS done,
-        COALESCE(SUM(CASE WHEN status != 'done' AND due_date IS NOT NULL AND due_date < ? THEN 1 ELSE 0 END), 0) AS overdue
+        COALESCE(SUM(CASE WHEN status != 'done' AND due_date IS NOT NULL AND due_date < ? THEN 1 ELSE 0 END), 0) AS overdue,
+        COALESCE(SUM(CASE WHEN status != 'done' AND priority = 'high' THEN 1 ELSE 0 END), 0) AS high_priority_open,
+        COALESCE(SUM(CASE WHEN priority = 'high' THEN 1 ELSE 0 END), 0) AS priority_high,
+        COALESCE(SUM(CASE WHEN priority = 'medium' THEN 1 ELSE 0 END), 0) AS priority_medium,
+        COALESCE(SUM(CASE WHEN priority = 'low' THEN 1 ELSE 0 END), 0) AS priority_low
       FROM tasks
     `
     )
@@ -105,6 +111,10 @@ export function getTaskSummary(db: DatabaseSync): TaskSummary {
     in_progress: number;
     done: number;
     overdue: number;
+    high_priority_open: number;
+    priority_high: number;
+    priority_medium: number;
+    priority_low: number;
   };
 
   const categoryRows = db
@@ -124,7 +134,13 @@ export function getTaskSummary(db: DatabaseSync): TaskSummary {
     inProgress: row.in_progress,
     done: row.done,
     overdue: row.overdue,
+    highPriorityOpen: row.high_priority_open,
     categories: categoryRows,
+    priorities: {
+      high: row.priority_high,
+      medium: row.priority_medium,
+      low: row.priority_low,
+    },
   };
 }
 
@@ -148,7 +164,7 @@ export function createTask(db: DatabaseSync, input: CreateTaskInput): TaskDTO {
 
   const title = input.title;
   const description = input.description ?? '';
-  const category = input.category ?? 'General';
+  const category = input.category ?? 'Data Structures';
   const status = input.status ?? 'todo';
   const priority = input.priority ?? 'medium';
   const dueDate = input.dueDate ?? null;
@@ -231,6 +247,11 @@ export function updateTask(
 export function deleteTask(db: DatabaseSync, taskId: string): boolean {
   const result = db.prepare('DELETE FROM tasks WHERE id = ?').run(taskId);
   return result.changes > 0;
+}
+
+export function clearAllTasks(db: DatabaseSync): number {
+  const result = db.prepare('DELETE FROM tasks').run();
+  return Number(result.changes || 0);
 }
 
 export function countTasks(db: DatabaseSync): number {
